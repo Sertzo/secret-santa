@@ -1,0 +1,1163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secret Santa Pairing & Reveal</title>
+    <!-- Load Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Mountains of Christmas / Playfair Display for festive headings -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+    <!-- Custom Tailwind Configuration & Festive Styles -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['"Playfair Display"', 'Georgia', 'serif'],
+                    },
+                    colors: {
+                        crimson: {
+                            50: '#fdf2f2',
+                            100: '#fde8e8',
+                            600: '#c81e1e',
+                            700: '#9b1c1c',
+                            800: '#7f1d1d',
+                            900: '#5c1414',
+                        },
+                        evergreen: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            600: '#15803d',
+                            700: '#166534',
+                            800: '#14532d',
+                            900: '#0b361d',
+                        },
+                        gold: {
+                            100: '#fef3c7',
+                            400: '#fbbf24',
+                            500: '#f59e0b',
+                            600: '#d97706',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Background gradient and snowfall canvas styling */
+        body {
+            background: radial-gradient(circle at top, #1a472a 0%, #0d2b1a 60%, #07190f 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        #snow-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        /* Gift box shake & glow animations */
+        @keyframes gentle-bounce {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-8px) scale(1.03); }
+        }
+        @keyframes shake {
+            0%, 100% { transform: rotate(0deg); }
+            20% { transform: rotate(-6deg); }
+            40% { transform: rotate(6deg); }
+            60% { transform: rotate(-4deg); }
+            80% { transform: rotate(4deg); }
+        }
+        .gift-idle {
+            animation: gentle-bounce 2.8s ease-in-out infinite;
+        }
+        .gift-shake {
+            animation: shake 0.55s ease-in-out;
+        }
+
+        /* Reveal card entrance */
+        @keyframes pop-in {
+            0% { opacity: 0; transform: scale(0.85) translateY(16px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-pop-in {
+            animation: pop-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Subtle blur for spoiler protection */
+        .spoiler-blur {
+            filter: blur(6px);
+            user-select: none;
+            transition: filter 0.25s ease;
+        }
+        .spoiler-blur:hover, .spoiler-revealed {
+            filter: blur(0px);
+        }
+
+        /* Confetti canvas sits on top briefly during reveal */
+        #confetti-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased relative">
+
+    <!-- Ambient Snowfall Layer -->
+    <canvas id="snow-canvas"></canvas>
+    <!-- Confetti Burst Layer -->
+    <canvas id="confetti-canvas"></canvas>
+
+    <!-- Toast Notification Container -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-2xl border border-gold-400/40 text-sm font-medium transition-all duration-300">
+        <span id="toast-icon">✅</span>
+        <span id="toast-message">Copied to clipboard!</span>
+    </div>
+
+    <!-- Main Content Wrapper -->
+    <div class="relative z-10 max-w-4xl mx-auto px-4 py-8 sm:py-12">
+
+        <!-- Header Branding -->
+        <header class="text-center mb-8">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-crimson-800/80 border border-gold-400/40 text-gold-100 text-xs font-semibold uppercase tracking-wider mb-3 shadow-md">
+                <span>🎄</span> Zero-Login Secret Santa Generator
+            </div>
+            <h1 class="font-serif text-4xl sm:text-5xl font-bold text-white tracking-tight drop-shadow-md">
+                Secret Santa <span class="text-gold-400 italic">Pairing</span>
+            </h1>
+            <p id="header-subtitle" class="mt-2 text-emerald-100/90 text-sm sm:text-base max-w-xl mx-auto">
+                Add your family, set exclusion rules or a sneaky rigged match, and share instant no-login reveal links.
+            </p>
+        </header>
+
+        <!-- ========================================================= -->
+        <!-- MODE 1: ORGANIZER / SETUP MODE                            -->
+        <!-- ========================================================= -->
+        <main id="setup-view" class="space-y-6">
+
+            <!-- Step 1: Participants -->
+            <section class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-emerald-900/10 p-5 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="font-serif text-xl font-bold text-evergreen-900 flex items-center gap-2">
+                            <span class="flex items-center justify-center w-7 h-7 rounded-full bg-crimson-600 text-white text-sm font-sans">1</span>
+                            Participants
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Add everyone joining the gift exchange (minimum 3 people).</p>
+                    </div>
+                    <button id="clear-all-btn" type="button" class="text-xs font-medium text-crimson-700 hover:text-crimson-800 hover:underline px-2 py-1 rounded">
+                        Clear All
+                    </button>
+                </div>
+
+                <!-- Add Name Form -->
+                <form id="add-participant-form" class="flex flex-col sm:flex-row gap-2 mb-4">
+                    <input
+                        id="participant-name-input"
+                        type="text"
+                        placeholder="Enter a name (e.g., Aunt Clara)"
+                        maxlength="40"
+                        class="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-evergreen-600 focus:border-evergreen-600"
+                    >
+                    <button
+                        type="submit"
+                        class="bg-evergreen-700 hover:bg-evergreen-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition active:scale-95"
+                    >
+                        + Add Person
+                    </button>
+                </form>
+
+                <!-- Participant Pills -->
+                <div id="participants-list" class="flex flex-wrap gap-2">
+                    <!-- Populated via JS -->
+                </div>
+            </section>
+
+            <!-- Step 2: Rules (Exclusions & Rigged Pair) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                <!-- Exclusion Rules -->
+                <section class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-emerald-900/10 p-5 sm:p-6">
+                    <h2 class="font-serif text-xl font-bold text-evergreen-900 flex items-center gap-2 mb-1">
+                        <span class="flex items-center justify-center w-7 h-7 rounded-full bg-crimson-600 text-white text-sm font-sans">2</span>
+                        Exclusion Rules
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mb-4">Prevent specific people from drawing each other (e.g., spouses or siblings).</p>
+
+                    <div class="space-y-3">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="exclude-from" class="block text-xs font-medium text-slate-600 mb-1">Person A</label>
+                                <select id="exclude-from" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-evergreen-600"></select>
+                            </div>
+                            <div>
+                                <label for="exclude-to" class="block text-xs font-medium text-slate-600 mb-1">Cannot Draw</label>
+                                <select id="exclude-to" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-evergreen-600"></select>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between gap-2 pt-1">
+                            <label class="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                                <input id="exclude-mutual" type="checkbox" checked class="rounded border-slate-300 text-crimson-600 focus:ring-crimson-500 w-4 h-4">
+                                Mutual (both ways)
+                            </label>
+                            <button id="add-exclusion-btn" type="button" class="bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-xl transition active:scale-95">
+                                Add Exclusion
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Active Exclusion Tags -->
+                    <div id="exclusions-list" class="flex flex-wrap gap-2 mt-4 min-h-[32px]">
+                        <!-- Populated via JS -->
+                    </div>
+                </section>
+
+                <!-- Rigged / Forced Pair -->
+                <section class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border-2 border-gold-400/60 p-5 sm:p-6 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 bg-gold-400 text-amber-950 text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-bl-xl">
+                        Secret Lock
+                    </div>
+                    <h2 class="font-serif text-xl font-bold text-evergreen-900 flex items-center gap-2 mb-1">
+                        <span class="flex items-center justify-center w-7 h-7 rounded-full bg-gold-500 text-white text-sm font-sans">★</span>
+                        Rigged / Forced Pair
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mb-4">Optionally guarantee one exact match. Everyone else stays random.</p>
+
+                    <div class="space-y-3">
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="rigged-from" class="block text-xs font-medium text-slate-600 mb-1">Person A (Giver)</label>
+                                <select id="rigged-from" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-gold-500"></select>
+                            </div>
+                            <div>
+                                <label for="rigged-to" class="block text-xs font-medium text-slate-600 mb-1">MUST Draw</label>
+                                <select id="rigged-to" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-gold-500"></select>
+                            </div>
+                        </div>
+
+                        <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                            Leave as <strong>None</strong> for a completely random draw. Forced pairs override conflicting exclusions.
+                        </p>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Step 3: Event Note / Budget -->
+            <section class="bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-emerald-900/10 p-5 sm:p-6">
+                <h2 class="font-serif text-xl font-bold text-evergreen-900 flex items-center gap-2 mb-1">
+                    <span class="flex items-center justify-center w-7 h-7 rounded-full bg-crimson-600 text-white text-sm font-sans">3</span>
+                    Gift Rules & Event Note <span class="text-xs font-sans font-normal text-slate-400">(Optional)</span>
+                </h2>
+                <p class="text-xs sm:text-sm text-slate-500 mb-3">Shown on everyone's reveal card—great for budget limits, date, or wishlist tips.</p>
+                <input
+                    id="event-note-input"
+                    type="text"
+                    value="$30 budget • Exchange on Christmas Day at 2 PM 🎁"
+                    placeholder="e.g., $25 limit, no gift cards, bring wrapped on Dec 25th"
+                    maxlength="140"
+                    class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-evergreen-600"
+                >
+            </section>
+
+            <!-- Generate CTA & Error Banner -->
+            <div class="text-center pt-2">
+                <div id="solver-error" class="hidden mb-4 bg-crimson-50 border border-crimson-200 text-crimson-800 text-sm font-medium px-4 py-3 rounded-xl max-w-2xl mx-auto">
+                    <!-- Error message inserted here -->
+                </div>
+                <button
+                    id="generate-btn"
+                    type="button"
+                    class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-gradient-to-r from-crimson-700 to-crimson-600 hover:from-crimson-800 hover:to-crimson-700 text-white font-bold text-base px-8 py-4 rounded-2xl shadow-lg shadow-crimson-900/30 border border-gold-400/50 transition transform hover:-translate-y-0.5 active:scale-95"
+                >
+                    <span>✨</span> Generate Secret Santa Pairings
+                </button>
+            </div>
+
+            <!-- Results & Sharing Section (Hidden until generated) -->
+            <section id="results-section" class="hidden space-y-6 pt-4 animate-pop-in">
+                <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-gold-400/50 p-5 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+                        <div>
+                            <h2 class="font-serif text-2xl font-bold text-evergreen-900">Your Pairings Are Ready! 🎉</h2>
+                            <p class="text-xs sm:text-sm text-slate-500">All data is encoded right inside the links—no accounts or database needed.</p>
+                        </div>
+                        <button
+                            id="toggle-spoiler-btn"
+                            type="button"
+                            class="text-xs font-semibold px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition"
+                        >
+                            👁️ Reveal All (Organizer Only)
+                        </button>
+                    </div>
+
+                    <!-- Option B: One Public Family Link -->
+                    <div class="bg-evergreen-50 border border-evergreen-200 rounded-xl p-4 mb-6">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <h3 class="text-sm font-bold text-evergreen-900 flex items-center gap-1.5">
+                                    <span>👨‍👩‍👧‍👦</span> Option 1: One Public Family Link
+                                </h3>
+                                <p class="text-xs text-evergreen-800/80 mt-0.5">
+                                    Drop this single link in your family group chat. Everyone taps their own name to reveal their match.
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button id="copy-hub-btn" type="button" class="bg-evergreen-700 hover:bg-evergreen-800 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition active:scale-95">
+                                    Copy Family Link
+                                </button>
+                                <button id="preview-hub-btn" type="button" class="bg-white hover:bg-slate-50 text-evergreen-800 border border-evergreen-300 text-xs font-semibold px-3.5 py-2.5 rounded-xl transition">
+                                    Preview Hub
+                                </button>
+                            </div>
+                        </div>
+                        <p id="sandbox-warning" class="hidden mt-3 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                            <strong>Preview mode tip:</strong> You're viewing this inside a private preview frame, so copied links will only work for your family once you host this single <code>index.html</code> file on a public URL (like Netlify Drop, GitHub Pages, or Vercel). Use <strong>Preview Hub</strong> or <strong>Preview</strong> right here to test!
+                        </p>
+                    </div>
+                        </div>
+                    </div>
+
+                    <!-- Option A: Individual Secret Links -->
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800 flex items-center gap-1.5 mb-3">
+                            <span>🔐</span> Option 2: Individual Secret Links
+                            <span class="text-xs font-normal text-slate-500">(Text each person their own private link)</span>
+                        </h3>
+                        <div id="individual-links-list" class="grid grid-cols-1 gap-2.5">
+                            <!-- Populated via JS -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- ========================================================= -->
+        <!-- MODE 2: PUBLIC FAMILY HUB VIEW (#hub=...)                 -->
+        <!-- ========================================================= -->
+        <main id="hub-view" class="hidden max-w-2xl mx-auto">
+            <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border-2 border-gold-400/50 p-6 sm:p-8 text-center animate-pop-in">
+                <div class="text-4xl mb-2">🎅</div>
+                <h2 class="font-serif text-2xl sm:text-3xl font-bold text-evergreen-900">Who Are You?</h2>
+                <p class="text-sm text-slate-600 mt-1 mb-6">Tap your name below to open your Secret Santa gift box.</p>
+
+                <!-- Name Selection Grid -->
+                <div id="hub-names-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
+                    <!-- Populated via JS -->
+                </div>
+
+                <!-- Confirmation Step (Hidden until a name is tapped) -->
+                <div id="hub-confirm-box" class="hidden bg-crimson-50 border border-crimson-200 rounded-2xl p-5 mb-4">
+                    <p class="text-sm sm:text-base font-medium text-crimson-900">
+                        Are you sure you're <strong id="hub-confirm-name" class="font-bold"></strong>?
+                    </p>
+                    <p class="text-xs text-crimson-700/80 mt-1 mb-4">No peeking at someone else's match!</p>
+                    <div class="flex items-center justify-center gap-3">
+                        <button id="hub-cancel-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">
+                            Cancel
+                        </button>
+                        <button id="hub-confirm-btn" type="button" class="px-5 py-2 rounded-xl text-xs font-bold bg-crimson-700 hover:bg-crimson-800 text-white shadow-sm">
+                            Yes, That's Me! 🎁
+                        </button>
+                    </div>
+                </div>
+
+                <div id="hub-note-preview" class="text-xs text-slate-500 bg-slate-50 rounded-xl px-4 py-2.5 border border-slate-100"></div>
+            </div>
+
+            <footer class="text-center mt-8">
+                <button type="button" onclick="resetToSetup()" class="text-xs font-medium text-emerald-200/80 hover:text-white underline underline-offset-4 transition">
+                    Reset / Create Your Own Secret Santa
+                </button>
+            </footer>
+        </main>
+
+        <!-- ========================================================= -->
+        <!-- MODE 3: REVEAL VIEW (#reveal=... or after Hub confirm)    -->
+        <!-- ========================================================= -->
+        <main id="reveal-view" class="hidden max-w-lg mx-auto">
+            <div class="bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl border-2 border-gold-400/60 p-6 sm:p-10 text-center relative overflow-hidden animate-pop-in">
+                <!-- Decorative corner ribbon -->
+                <div class="h-2 w-full bg-gradient-to-r from-crimson-700 via-gold-400 to-evergreen-700 absolute top-0 left-0"></div>
+
+                <p class="text-xs font-bold uppercase tracking-widest text-crimson-700 mt-2 mb-1">Secret Santa Assignment</p>
+                <h2 class="font-serif text-3xl font-bold text-evergreen-900">
+                    Hi, <span id="reveal-giver-name">Friend</span>!
+                </h2>
+                <p class="text-sm text-slate-500 mt-1 mb-8">Your holiday match is waiting inside.</p>
+
+                <!-- Pre-Reveal State: Gift Box Button -->
+                <div id="gift-unopened-state" class="py-4">
+                    <button
+                        id="open-gift-btn"
+                        type="button"
+                        class="group inline-flex flex-col items-center justify-center focus:outline-none"
+                    >
+                        <div class="w-36 h-36 sm:w-40 sm:h-40 rounded-3xl bg-gradient-to-br from-crimson-600 to-crimson-800 shadow-2xl shadow-crimson-900/30 border-4 border-gold-400 flex items-center justify-center text-7xl sm:text-8xl gift-idle group-hover:scale-105 transition">
+                            🎁
+                        </div>
+                        <span class="mt-6 inline-flex items-center gap-2 bg-evergreen-700 group-hover:bg-evergreen-800 text-white font-bold text-sm sm:text-base px-6 py-3 rounded-2xl shadow-md transition">
+                            Click to Reveal Your Match!
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Post-Reveal State: Assigned Name -->
+                <div id="gift-opened-state" class="hidden py-2 animate-pop-in">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">You are buying a gift for...</p>
+                    <div class="bg-gradient-to-br from-amber-50 to-crimson-50 border-2 border-gold-400 rounded-2xl px-6 py-8 shadow-inner">
+                        <div class="text-3xl mb-1">🎄✨</div>
+                        <div id="reveal-receiver-name" class="font-serif text-4xl sm:text-5xl font-bold text-crimson-700 tracking-tight break-words">
+                            Name
+                        </div>
+                    </div>
+
+                    <!-- Event Note / Budget Reminder -->
+                    <div id="reveal-note-box" class="mt-5 bg-evergreen-50 border border-evergreen-200 rounded-xl px-4 py-3 text-sm text-evergreen-900 font-medium">
+                        <!-- Note populated via JS -->
+                    </div>
+
+                    <p class="text-xs text-slate-400 mt-4">Shhh... keep it a secret until the exchange! 🤫</p>
+                </div>
+
+                <!-- Back to hub button (only shown if user came from #hub=) -->
+                <div id="back-to-hub-wrapper" class="hidden mt-6 pt-4 border-t border-slate-100">
+                    <button id="back-to-hub-btn" type="button" class="text-xs font-semibold text-evergreen-700 hover:underline">
+                        ← Back to Family Name List
+                    </button>
+                </div>
+            </div>
+
+            <footer class="text-center mt-8">
+                <button type="button" onclick="resetToSetup()" class="text-xs font-medium text-emerald-200/80 hover:text-white underline underline-offset-4 transition">
+                    Reset / Create Your Own Secret Santa
+                </button>
+            </footer>
+        </main>
+
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- APPLICATION LOGIC                                         -->
+    <!-- ========================================================= -->
+    <script>
+        /* -------------------------------------------------------
+         * 1. STATE & INITIAL SAMPLE DATA
+         * ----------------------------------------------------- */
+        const state = {
+            participants: ['Alice', 'Bob', 'Charlie', 'Diana', 'Evan', 'Fiona'],
+            exclusions: [
+                { from: 'Alice', to: 'Bob', mutual: true }
+            ],
+            rigged: { from: '', to: '' },
+            pairings: null, // Object: { giver: receiver }
+            spoilerVisible: false,
+            eventNote: ''
+        };
+
+        /* -------------------------------------------------------
+         * 2. DOM REFERENCES
+         * ----------------------------------------------------- */
+        const setupView = document.getElementById('setup-view');
+        const hubView = document.getElementById('hub-view');
+        const revealView = document.getElementById('reveal-view');
+        const headerSubtitle = document.getElementById('header-subtitle');
+
+        const addParticipantForm = document.getElementById('add-participant-form');
+        const participantInput = document.getElementById('participant-name-input');
+        const participantsList = document.getElementById('participants-list');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+
+        const excludeFromSelect = document.getElementById('exclude-from');
+        const excludeToSelect = document.getElementById('exclude-to');
+        const excludeMutualCheckbox = document.getElementById('exclude-mutual');
+        const addExclusionBtn = document.getElementById('add-exclusion-btn');
+        const exclusionsList = document.getElementById('exclusions-list');
+
+        const riggedFromSelect = document.getElementById('rigged-from');
+        const riggedToSelect = document.getElementById('rigged-to');
+        const eventNoteInput = document.getElementById('event-note-input');
+
+        const generateBtn = document.getElementById('generate-btn');
+        const solverError = document.getElementById('solver-error');
+        const resultsSection = document.getElementById('results-section');
+        const toggleSpoilerBtn = document.getElementById('toggle-spoiler-btn');
+        const individualLinksList = document.getElementById('individual-links-list');
+        const copyHubBtn = document.getElementById('copy-hub-btn');
+        const previewHubBtn = document.getElementById('preview-hub-btn');
+
+        /* -------------------------------------------------------
+         * 3. URL-SAFE BASE64 ENCODING / DECODING (Unicode safe)
+         * ----------------------------------------------------- */
+        function encodePayload(obj) {
+            try {
+                const json = JSON.stringify(obj);
+                const bytes = new TextEncoder().encode(json);
+                let binary = '';
+                bytes.forEach(b => binary += String.fromCharCode(b));
+                return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+            } catch (err) {
+                console.error('Encoding failed:', err);
+                return '';
+            }
+        }
+
+        function decodePayload(str) {
+            try {
+                const padded = str.replace(/-/g, '+').replace(/_/g, '/');
+                const binary = atob(padded);
+                const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+                const json = new TextDecoder().decode(bytes);
+                return JSON.parse(json);
+            } catch (err) {
+                console.error('Decoding failed:', err);
+                return null;
+            }
+        }
+
+        /* -------------------------------------------------------
+         * 4. TOAST & CLIPBOARD HELPERS
+         * ----------------------------------------------------- */
+        let toastTimeout;
+        function showToast(message, icon = '✅') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').textContent = message;
+            document.getElementById('toast-icon').textContent = icon;
+            toast.classList.remove('hidden');
+            toast.classList.add('flex');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('hidden');
+                toast.classList.remove('flex');
+            }, 2600);
+        }
+
+        function copyText(text, successMsg = 'Link copied to clipboard!') {
+            // Use execCommand('copy') for reliable iFrame/mobile compatibility
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.setAttribute('readonly', '');
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('Could not copy automatically. Long-press to copy.', '⚠️');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        /* -------------------------------------------------------
+         * 5. RENDERING SETUP UI
+         * ----------------------------------------------------- */
+        function renderSetupUI() {
+            renderParticipants();
+            renderDropdowns();
+            renderExclusions();
+        }
+
+        function renderParticipants() {
+            participantsList.innerHTML = '';
+            if (state.participants.length === 0) {
+                participantsList.innerHTML = '<p class="text-xs text-slate-400 italic">No participants yet. Add at least 3 people above!</p>';
+                return;
+            }
+
+            state.participants.forEach((name, idx) => {
+                const pill = document.createElement('div');
+                pill.className = 'inline-flex items-center gap-2 bg-evergreen-50 text-evergreen-900 border border-evergreen-200 px-3 py-1.5 rounded-full text-sm font-medium shadow-sm';
+                pill.innerHTML = `
+                    <span>${escapeHtml(name)}</span>
+                    <button type="button" aria-label="Remove ${escapeHtml(name)}" class="text-evergreen-600 hover:text-crimson-600 font-bold text-base leading-none ml-0.5">&times;</button>
+                `;
+                pill.querySelector('button').addEventListener('click', () => {
+                    removeParticipant(idx);
+                });
+                participantsList.appendChild(pill);
+            });
+        }
+
+        function renderDropdowns() {
+            const optionsHtml = state.participants
+                .map(name => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`)
+                .join('');
+
+            const prevExFrom = excludeFromSelect.value;
+            const prevExTo = excludeToSelect.value;
+            const prevRigFrom = state.rigged.from;
+            const prevRigTo = state.rigged.to;
+
+            excludeFromSelect.innerHTML = optionsHtml || '<option value="">--</option>';
+            excludeToSelect.innerHTML = optionsHtml || '<option value="">--</option>';
+            if (state.participants.includes(prevExFrom)) excludeFromSelect.value = prevExFrom;
+            if (state.participants.includes(prevExTo)) excludeToSelect.value = prevExTo;
+            else if (state.participants.length > 1) excludeToSelect.selectedIndex = 1;
+
+            const riggedNone = '<option value="">None (Random)</option>';
+            riggedFromSelect.innerHTML = riggedNone + optionsHtml;
+            riggedToSelect.innerHTML = riggedNone + optionsHtml;
+
+            riggedFromSelect.value = state.participants.includes(prevRigFrom) ? prevRigFrom : '';
+            riggedToSelect.value = state.participants.includes(prevRigTo) ? prevRigTo : '';
+        }
+
+        function renderExclusions() {
+            exclusionsList.innerHTML = '';
+            if (state.exclusions.length === 0) {
+                exclusionsList.innerHTML = '<span class="text-xs text-slate-400 italic">No exclusion rules active.</span>';
+                return;
+            }
+
+            state.exclusions.forEach((rule, idx) => {
+                const tag = document.createElement('div');
+                tag.className = 'inline-flex items-center gap-1.5 bg-crimson-50 text-crimson-800 border border-crimson-200 px-3 py-1 rounded-full text-xs font-medium';
+                const arrow = rule.mutual ? '↔' : '→';
+                tag.innerHTML = `
+                    <span>${escapeHtml(rule.from)} <strong>${arrow}</strong> ${escapeHtml(rule.to)}</span>
+                    <button type="button" class="text-crimson-500 hover:text-crimson-800 font-bold text-sm leading-none ml-1">&times;</button>
+                `;
+                tag.querySelector('button').addEventListener('click', () => {
+                    state.exclusions.splice(idx, 1);
+                    renderExclusions();
+                });
+                exclusionsList.appendChild(tag);
+            });
+        }
+
+        function removeParticipant(index) {
+            const removed = state.participants[index];
+            state.participants.splice(index, 1);
+            // Clean up rules referencing the removed person
+            state.exclusions = state.exclusions.filter(r => r.from !== removed && r.to !== removed);
+            if (state.rigged.from === removed || state.rigged.to === removed) {
+                state.rigged = { from: '', to: '' };
+            }
+            resultsSection.classList.add('hidden');
+            renderSetupUI();
+        }
+
+        /* -------------------------------------------------------
+         * 6. BACKTRACKING SOLVER FOR VALID DERANGEMENT
+         * ----------------------------------------------------- */
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function isForbidden(giver, receiver, exclusions, rigged) {
+            if (giver === receiver) return true;
+            // Forced pair overrides exclusion rules if explicitly set for that exact pair
+            if (rigged.from === giver && rigged.to === receiver) return false;
+            return exclusions.some(rule => {
+                if (rule.from === giver && rule.to === receiver) return true;
+                if (rule.mutual && rule.from === receiver && rule.to === giver) return true;
+                return false;
+            });
+        }
+
+        function solvePairings(participants, exclusions, rigged) {
+            const assignment = {};
+            const usedReceivers = new Set();
+
+            // 1. Validate & lock rigged pair first if specified
+            if (rigged.from && rigged.to) {
+                if (rigged.from === rigged.to) {
+                    return { error: 'A rigged pair cannot assign someone to themselves.' };
+                }
+                assignment[rigged.from] = rigged.to;
+                usedReceivers.add(rigged.to);
+            }
+
+            // 2. Remaining givers sorted randomly (MRV heuristic isn't strictly needed for typical family sizes,
+            //    random shuffle ensures fresh valid draws every click).
+            const remainingGivers = shuffleArray(
+                participants.filter(p => !(p in assignment))
+            );
+
+            function backtrack(index) {
+                if (index === remainingGivers.length) {
+                    return true;
+                }
+                const giver = remainingGivers[index];
+                const candidates = shuffleArray(
+                    participants.filter(receiver =>
+                        !usedReceivers.has(receiver) &&
+                        !isForbidden(giver, receiver, exclusions, rigged)
+                    )
+                );
+
+                for (const receiver of candidates) {
+                    assignment[giver] = receiver;
+                    usedReceivers.add(receiver);
+                    if (backtrack(index + 1)) {
+                        return true;
+                    }
+                    delete assignment[giver];
+                    usedReceivers.delete(receiver);
+                }
+                return false;
+            }
+
+            if (backtrack(0)) {
+                return { assignment };
+            }
+            return { error: 'No valid Secret Santa pairing is possible with these rules! Try removing an exclusion rule or adding another participant.' };
+        }
+
+        /* -------------------------------------------------------
+         * 7. GENERATING & DISPLAYING SHAREABLE LINKS
+         * ----------------------------------------------------- */
+        function getBaseUrl() {
+            return window.location.href.split('#')[0];
+        }
+
+        function generateLinksUI() {
+            const baseUrl = getBaseUrl();
+            const note = state.eventNote;
+
+            // Detect sandboxed/preview environments where external sharing links won't resolve
+            const isLocalOrSandbox =
+                window.location.protocol === 'blob:' ||
+                window.location.protocol === 'about:' ||
+                window.location.protocol === 'file:' ||
+                window.location.hostname === '';
+            const sandboxWarning = document.getElementById('sandbox-warning');
+            if (sandboxWarning) {
+                sandboxWarning.classList.toggle('hidden', !isLocalOrSandbox);
+            }
+
+            // Option B: Family Hub Link
+            const hubHash = `#hub=${encodePayload({ p: state.pairings, n: note })}`;
+            const hubUrl = `${baseUrl}${hubHash}`;
+
+            copyHubBtn.onclick = () => copyText(hubUrl, 'Family hub link copied!');
+            previewHubBtn.onclick = () => {
+                window.location.hash = hubHash;
+                handleRoute();
+            };
+
+            // Option A: Individual Secret Links
+            individualLinksList.innerHTML = '';
+            state.participants.forEach(giver => {
+                const receiver = state.pairings[giver];
+                const secretHash = `#reveal=${encodePayload({ g: giver, r: receiver, n: note })}`;
+                const secretUrl = `${baseUrl}${secretHash}`;
+
+                const row = document.createElement('div');
+                row.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3';
+                const blurClass = state.spoilerVisible ? 'spoiler-revealed' : 'spoiler-blur';
+
+                row.innerHTML = `
+                    <div class="flex items-center gap-2 text-sm">
+                        <span class="font-bold text-evergreen-900">${escapeHtml(giver)}</span>
+                        <span class="text-slate-400">→</span>
+                        <span class="match-target font-semibold text-crimson-700 bg-crimson-50 px-2 py-0.5 rounded-md ${blurClass}">${escapeHtml(receiver)}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" class="copy-link-btn bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold px-3 py-2 rounded-lg transition active:scale-95">
+                            Copy Link
+                        </button>
+                        <button type="button" class="preview-link-btn bg-crimson-700 hover:bg-crimson-800 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
+                            Preview
+                        </button>
+                    </div>
+                `;
+                row.querySelector('.copy-link-btn').addEventListener('click', () => {
+                    copyText(secretUrl, `Secret link copied for ${giver}!`);
+                });
+                row.querySelector('.preview-link-btn').addEventListener('click', () => {
+                    window.location.hash = secretHash;
+                    handleRoute();
+                });
+                individualLinksList.appendChild(row);
+            });
+        }
+
+        /* -------------------------------------------------------
+         * 8. MODE ROUTING (URL HASH)
+         * ----------------------------------------------------- */
+        let activeHubData = null;
+
+        function handleRoute() {
+            const hash = window.location.hash || '';
+
+            setupView.classList.add('hidden');
+            hubView.classList.add('hidden');
+            revealView.classList.add('hidden');
+
+            if (hash.startsWith('#reveal=')) {
+                const payload = decodePayload(hash.slice('#reveal='.length));
+                if (payload && payload.g && payload.r) {
+                    showRevealView(payload.g, payload.r, payload.n || '', false);
+                    return;
+                }
+            }
+
+            if (hash.startsWith('#hub=')) {
+                const payload = decodePayload(hash.slice('#hub='.length));
+                if (payload && payload.p && typeof payload.p === 'object') {
+                    activeHubData = payload;
+                    showHubView(payload);
+                    return;
+                }
+            }
+
+            // Default: Organizer Setup Mode
+            headerSubtitle.textContent = 'Add your family, set exclusion rules or a sneaky rigged match, and share instant no-login reveal links.';
+            setupView.classList.remove('hidden');
+        }
+
+        function showHubView(payload) {
+            headerSubtitle.textContent = 'Tap your name below to discover who you are shopping for this holiday season!';
+            hubView.classList.remove('hidden');
+
+            const grid = document.getElementById('hub-names-grid');
+            const confirmBox = document.getElementById('hub-confirm-box');
+            const confirmNameEl = document.getElementById('hub-confirm-name');
+            const notePreview = document.getElementById('hub-note-preview');
+
+            confirmBox.classList.add('hidden');
+            grid.innerHTML = '';
+
+            if (payload.n) {
+                notePreview.textContent = payload.n;
+                notePreview.classList.remove('hidden');
+            } else {
+                notePreview.classList.add('hidden');
+            }
+
+            let selectedGiver = null;
+            Object.keys(payload.p).forEach(name => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'bg-evergreen-50 hover:bg-evergreen-100 border border-evergreen-200 hover:border-evergreen-400 text-evergreen-900 font-semibold py-3.5 px-3 rounded-2xl text-sm shadow-sm transition active:scale-95';
+                btn.textContent = name;
+                btn.addEventListener('click', () => {
+                    selectedGiver = name;
+                    confirmNameEl.textContent = name;
+                    confirmBox.classList.remove('hidden');
+                });
+                grid.appendChild(btn);
+            });
+
+            document.getElementById('hub-cancel-btn').onclick = () => {
+                confirmBox.classList.add('hidden');
+                selectedGiver = null;
+            };
+
+            document.getElementById('hub-confirm-btn').onclick = () => {
+                if (selectedGiver && payload.p[selectedGiver]) {
+                    showRevealView(selectedGiver, payload.p[selectedGiver], payload.n || '', true);
+                }
+            };
+        }
+
+        function showRevealView(giver, receiver, note, fromHub) {
+            hubView.classList.add('hidden');
+            setupView.classList.add('hidden');
+            revealView.classList.remove('hidden');
+            headerSubtitle.textContent = 'Your private Secret Santa gift exchange reveal card.';
+
+            document.getElementById('reveal-giver-name').textContent = giver;
+            document.getElementById('reveal-receiver-name').textContent = receiver;
+
+            const noteBox = document.getElementById('reveal-note-box');
+            if (note) {
+                noteBox.textContent = note;
+                noteBox.classList.remove('hidden');
+            } else {
+                noteBox.classList.add('hidden');
+            }
+
+            // Reset gift box state
+            const unopened = document.getElementById('gift-unopened-state');
+            const opened = document.getElementById('gift-opened-state');
+            const openBtn = document.getElementById('open-gift-btn');
+            const boxIcon = openBtn.querySelector('div');
+
+            unopened.classList.remove('hidden');
+            opened.classList.add('hidden');
+            boxIcon.classList.remove('gift-shake');
+            boxIcon.classList.add('gift-idle');
+
+            openBtn.onclick = () => {
+                boxIcon.classList.remove('gift-idle');
+                boxIcon.classList.add('gift-shake');
+                setTimeout(() => {
+                    unopened.classList.add('hidden');
+                    opened.classList.remove('hidden');
+                    launchConfetti();
+                }, 480);
+            };
+
+            const backWrapper = document.getElementById('back-to-hub-wrapper');
+            if (fromHub) {
+                backWrapper.classList.remove('hidden');
+                document.getElementById('back-to-hub-btn').onclick = () => {
+                    revealView.classList.add('hidden');
+                    hubView.classList.remove('hidden');
+                };
+            } else {
+                backWrapper.classList.add('hidden');
+            }
+        }
+
+        function resetToSetup() {
+            window.location.hash = '';
+            handleRoute();
+        }
+
+        /* -------------------------------------------------------
+         * 9. SETUP EVENT LISTENERS
+         * ----------------------------------------------------- */
+        addParticipantForm.addEventListener('submit', e => {
+            e.preventDefault();
+            const raw = participantInput.value.trim();
+            if (!raw) return;
+            if (state.participants.some(p => p.toLowerCase() === raw.toLowerCase())) {
+                showToast('That name is already on the list!', '⚠️');
+                return;
+            }
+            state.participants.push(raw);
+            participantInput.value = '';
+            resultsSection.classList.add('hidden');
+            renderSetupUI();
+        });
+
+        clearAllBtn.addEventListener('click', () => {
+            state.participants = [];
+            state.exclusions = [];
+            state.rigged = { from: '', to: '' };
+            state.pairings = null;
+            resultsSection.classList.add('hidden');
+            renderSetupUI();
+        });
+
+        addExclusionBtn.addEventListener('click', () => {
+            const from = excludeFromSelect.value;
+            const to = excludeToSelect.value;
+            const mutual = excludeMutualCheckbox.checked;
+            if (!from || !to) return;
+            if (from === to) {
+                showToast('Pick two different people for an exclusion rule.', '⚠️');
+                return;
+            }
+            const exists = state.exclusions.some(r =>
+                (r.from === from && r.to === to) || (r.mutual && r.from === to && r.to === from)
+            );
+            if (!exists) {
+                state.exclusions.push({ from, to, mutual });
+                renderExclusions();
+            }
+        });
+
+        riggedFromSelect.addEventListener('change', () => {
+            state.rigged.from = riggedFromSelect.value;
+        });
+        riggedToSelect.addEventListener('change', () => {
+            state.rigged.to = riggedToSelect.value;
+        });
+
+        generateBtn.addEventListener('click', () => {
+            solverError.classList.add('hidden');
+
+            if (state.participants.length < 3) {
+                solverError.textContent = 'Please add at least 3 participants to generate a Secret Santa draw.';
+                solverError.classList.remove('hidden');
+                return;
+            }
+
+            if ((state.rigged.from && !state.rigged.to) || (!state.rigged.from && state.rigged.to)) {
+                solverError.textContent = 'For a rigged pair, please select both Person A and who they MUST draw (or set both to None).';
+                solverError.classList.remove('hidden');
+                return;
+            }
+
+            const result = solvePairings(state.participants, state.exclusions, state.rigged);
+            if (result.error) {
+                solverError.textContent = result.error;
+                solverError.classList.remove('hidden');
+                resultsSection.classList.add('hidden');
+                return;
+            }
+
+            state.pairings = result.assignment;
+            state.eventNote = eventNoteInput.value.trim();
+            state.spoilerVisible = false;
+            toggleSpoilerBtn.textContent = '👁️ Reveal All (Organizer Only)';
+
+            generateLinksUI();
+            resultsSection.classList.remove('hidden');
+            resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            showToast('Secret Santa pairings generated!', '🎄');
+        });
+
+        toggleSpoilerBtn.addEventListener('click', () => {
+            state.spoilerVisible = !state.spoilerVisible;
+            toggleSpoilerBtn.textContent = state.spoilerVisible
+                ? '🙈 Hide Matches'
+                : '👁️ Reveal All (Organizer Only)';
+
+            document.querySelectorAll('.match-target').forEach(el => {
+                el.classList.toggle('spoiler-blur', !state.spoilerVisible);
+                el.classList.toggle('spoiler-revealed', state.spoilerVisible);
+            });
+        });
+
+        window.addEventListener('hashchange', handleRoute);
+
+        /* -------------------------------------------------------
+         * 10. SECURITY HELPERS
+         * ----------------------------------------------------- */
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+        function escapeAttr(str) {
+            return escapeHtml(str);
+        }
+
+        /* -------------------------------------------------------
+         * 11. AMBIENT SNOWFALL CANVAS
+         * ----------------------------------------------------- */
+        function initSnowfall() {
+            const canvas = document.getElementById('snow-canvas');
+            const ctx = canvas.getContext('2d');
+            let width, height, flakes;
+
+            function resize() {
+                width = canvas.width = window.innerWidth;
+                height = canvas.height = window.innerHeight;
+            }
+
+            function createFlakes() {
+                const count = Math.min(80, Math.floor(window.innerWidth / 16));
+                flakes = Array.from({ length: count }, () => ({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    r: Math.random() * 2.5 + 1,
+                    d: Math.random() * 0.6 + 0.3,
+                    drift: Math.random() * 0.4 - 0.2,
+                    alpha: Math.random() * 0.55 + 0.25
+                }));
+            }
+
+            function draw() {
+                ctx.clearRect(0, 0, width, height);
+                flakes.forEach(f => {
+                    ctx.beginPath();
+                    ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${f.alpha})`;
+                    ctx.fill();
+
+                    f.y += f.d;
+                    f.x += f.drift;
+                    if (f.y > height + 5) {
+                        f.y = -5;
+                        f.x = Math.random() * width;
+                    }
+                    if (f.x > width + 5) f.x = -5;
+                    if (f.x < -5) f.x = width + 5;
+                });
+                requestAnimationFrame(draw);
+            }
+
+            resize();
+            createFlakes();
+            draw();
+            window.addEventListener('resize', () => {
+                resize();
+                createFlakes();
+            });
+        }
+
+        /* -------------------------------------------------------
+         * 12. FESTIVE CONFETTI BURST
+         * ----------------------------------------------------- */
+        function launchConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const colors = ['#c81e1e', '#fbbf24', '#15803d', '#ffffff', '#f59e0b'];
+            const pieces = Array.from({ length: 110 }, () => ({
+                x: canvas.width / 2,
+                y: canvas.height / 2,
+                vx: (Math.random() - 0.5) * 16,
+                vy: (Math.random() - 0.85) * 15,
+                size: Math.random() * 7 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                rotation: Math.random() * 360,
+                vr: (Math.random() - 0.5) * 12,
+                gravity: 0.28,
+                alpha: 1
+            }));
+
+            let frame = 0;
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let alive = false;
+                pieces.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += p.gravity;
+                    p.rotation += p.vr;
+                    if (frame > 45) p.alpha -= 0.025;
+                    if (p.alpha > 0) {
+                        alive = true;
+                        ctx.save();
+                        ctx.globalAlpha = Math.max(0, p.alpha);
+                        ctx.translate(p.x, p.y);
+                        ctx.rotate((p.rotation * Math.PI) / 180);
+                        ctx.fillStyle = p.color;
+                        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                        ctx.restore();
+                    }
+                });
+                frame++;
+                if (alive) {
+                    requestAnimationFrame(animate);
+                } else {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+            }
+            animate();
+        }
+
+        /* -------------------------------------------------------
+         * 13. INITIALIZE ON LOAD
+         * ----------------------------------------------------- */
+        window.addEventListener('load', () => {
+            renderSetupUI();
+            handleRoute();
+            initSnowfall();
+        });
+    </script>
+</body>
+</html>
